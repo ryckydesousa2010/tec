@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ita-Tecnologias - Sistema de Assistência Técnica</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdn.jsdelivr.net/npm/font-awesome@4.7.0/css/font-awesome.min.css" rel="stylesheet">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/sql-wasm.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#165DFF',
+                        secondary: '#36CFC9',
+                        dark: '#1D2129',
+                        light: '#F2F3F5',
+                        danger: '#F53F3F',
+                        success: '#00B42A',
+                        warning: '#FF7D00'
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+    <style type="text/tailwindcss">
+        @layer utilities {
+            .content-auto {
+                content-visibility: auto;
+            }
+            .scrollbar-hide {
+                -ms-overflow-style: none;
+                scrollbar-width: none;
+            }
+            .scrollbar-hide::-webkit-scrollbar {
+                display: none;
+            }
+            .tab-active {
+                @apply border-b-2 border-primary text-primary font-medium bg-white;
+            }
+            .form-input-focus {
+                @apply focus:border-primary focus:ring-2 focus:ring-primary/20 focus:outline-none;
+            }
+            .engrenagem-animada {
+                animation: gira 8s linear infinite;
+            }
+            .engrenagem-animada-rev {
+                animation: gira 10s linear infinite reverse;
+            }
+            @keyframes gira {
+                from { transform: rotate(0deg); }
+                to { transform: rotate(360deg); }
+            }
+            .salvo-indicador {
+                @apply text-green-600 text-xs ml-2 transition-opacity duration-300;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 font-sans min-h-screen">
+
+    <!-- TELA DE LOGIN -->
+    <div id="telaLogin" class="fixed inset-0 bg-gray-100 z-50 flex items-center justify-center">
+        <div class="bg-white p-8 rounded-lg shadow-lg w-full max-w-md">
+            <div class="text-center mb-6">
+                <div class="flex justify-center items-center gap-2 mb-4">
+                    <i class="fa fa-cog text-primary text-5xl engrenagem-animada"></i>
+                    <i class="fa fa-cog text-primary/70 text-4xl -ml-3 engrenagem-animada-rev"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-dark">Ita-Tecnologias</h1>
+                <p class="text-gray-600">Faça login para acessar o sistema</p>
+            </div>
+            <form id="formLogin" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Usuário</label>
+                    <input type="text" id="loginUsuario" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Senha</label>
+                    <input type="password" id="loginSenha" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                </div>
+                <div id="erroLogin" class="text-red-500 text-sm hidden text-center font-medium">❌ Usuário ou senha incorretos!</div>
+                <div id="sucessoLogin" class="text-green-600 text-sm hidden text-center font-medium">✅ Entrando no sistema...</div>
+                <button type="submit" class="w-full bg-primary text-white py-2 rounded hover:bg-primary/90 transition-colors font-medium">
+                    <i class="fa fa-sign-in mr-2"></i> ENTRAR
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- CONTEÚDO PRINCIPAL -->
+    <div id="conteudoSistema" class="hidden">
+        <!-- Cabeçalho -->
+        <header class="bg-primary text-white shadow-md">
+            <div class="container mx-auto px-4 py-5 flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <i class="fa fa-cogs text-2xl"></i>
+                    <h1 class="text-xl md:text-2xl font-bold">Ita-Tecnologias</h1>
+                </div>
+                <div class="flex items-center gap-3">
+                    <p class="hidden md:block text-white/80">Sistema de Gestão</p>
+                    <span id="infoUsuarioLogado" class="text-sm bg-white/20 px-2 py-1 rounded"></span>
+                    
+                    <span id="indicadorSalvo" class="salvo-indicador hidden">✅ Salvo automaticamente</span>
+
+                    <div class="flex gap-2">
+                        <button id="btnBaixarBackup" class="bg-green-500 hover:bg-green-600 text-white px-2 py-1 rounded text-sm" title="Salvar arquivo de backup na sua máquina">
+                            <i class="fa fa-save mr-1"></i> Baixar Arquivo
+                        </button>
+                        <label class="bg-yellow-500 hover:bg-yellow-600 text-white px-2 py-1 rounded text-sm cursor-pointer" title="Carregar backup salvo da sua máquina">
+                            <i class="fa fa-folder-open mr-1"></i> Carregar Arquivo
+                            <input type="file" id="arquivoBackupLocal" accept=".db, .json" class="hidden">
+                        </label>
+                    </div>
+
+                    <button id="btnSair" class="bg-white/20 hover:bg-white/30 text-white px-3 py-1 rounded transition-colors text-sm">
+                    <i class="fa fa-sign-out mr-1"></i> Sair
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <!-- Navegação das Abas -->
+        <div class="container mx-auto px-4 mt-6">
+            <div class="flex flex-wrap border-b border-gray-200 bg-gray-100 rounded-t-lg overflow-hidden">
+                <button class="tab-btn tab-active px-5 py-3 text-sm md:text-base" data-tab="clientes">
+                    <i class="fa fa-users mr-2"></i>Clientes
+                </button>
+                <button class="tab-btn px-5 py-3 text-sm md:text-base text-gray-600 hover:bg-gray-200 transition-colors" data-tab="fornecedores">
+                    <i class="fa fa-truck mr-2"></i>Fornecedores
+                </button>
+                <button id="abaUsuarios" class="tab-btn px-5 py-3 text-sm md:text-base text-gray-600 hover:bg-gray-200 transition-colors hidden" data-tab="usuarios">
+                    <i class="fa fa-user-circle mr-2"></i>Usuários
+                </button>
+                <button class="tab-btn px-5 py-3 text-sm md:text-base text-gray-600 hover:bg-gray-200 transition-colors" data-tab="os">
+                    <i class="fa fa-file-text mr-2"></i>Ordem de Serviço
+                </button>
+                <button class="tab-btn px-5 py-3 text-sm md:text-base text-gray-600 hover:bg-gray-200 transition-colors" data-tab="orcamento">
+                    <i class="fa fa-calculator mr-2"></i>Orçamento
+                </button>
+                <button class="tab-btn px-5 py-3 text-sm md:text-base text-gray-600 hover:bg-gray-200 transition-colors" data-tab="garantia">
+    <i class="fa fa-shield mr-2"></i>Garantia
+</button>
+            </div>
+        </div>
+
+        <!-- Conteúdo Principal -->
+        <main class="container mx-auto px-4 pb-16">
+            <!-- Aba Clientes -->
+            <section id="clientes" class="tab-content bg-white rounded-b-lg shadow-md p-6">
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <h2 class="text-lg font-semibold text-dark mb-4">Cadastrar Cliente</h2>
+                        <form id="formCliente" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Nome *</label>
+                                <input type="text" id="cliNome" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">CPF/CNPJ *</label>
+                                <input type="text" id="cliCpfCnpj" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Telefone</label>
+                                <input type="text" id="cliTelefone" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus">
+                            </div>
+                            <button type="submit" class="w-full bg-primary text-white py-2 rounded">Salvar</button>
+                        </form>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-semibold text-dark mb-4">Lista de Clientes</h2>
+                        <div class="overflow-x-auto border rounded-lg">
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr class="text-left">
+                                        <th class="px-4 py-3">Nome</th>
+                                        <th class="px-4 py-3">CPF/CNPJ</th>
+                                        <th class="px-4 py-3 text-center">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="listaClientes" class="divide-y divide-gray-200">
+                                    <tr><td colspan="3" class="px-4 py-4 text-center text-gray-500">Nenhum cliente cadastrado</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Aba Fornecedores -->
+            <section id="fornecedores" class="tab-content hidden bg-white rounded-b-lg shadow-md p-6">
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <h2 class="text-lg font-semibold text-dark mb-4">Cadastrar Fornecedor</h2>
+                        <form id="formFornecedor" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Nome *</label>
+                                <input type="text" id="fornNome" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">CNPJ *</label>
+                                <input type="text" id="fornCnpj" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Telefone</label>
+                                <input type="text" id="fornTelefone" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus">
+                            </div>
+                            <button type="submit" class="w-full bg-primary text-white py-2 rounded">Salvar</button>
+                        </form>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-semibold text-dark mb-4">Lista de Fornecedores</h2>
+                        <div class="overflow-x-auto border rounded-lg">
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr class="text-left">
+                                        <th class="px-4 py-3">Nome</th>
+                                        <th class="px-4 py-3">CNPJ</th>
+                                        <th class="px-4 py-3">Telefone</th>
+                                        <th class="px-4 py-3 text-center">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="listaFornecedores" class="divide-y divide-gray-200">
+                                    <tr><td colspan="4" class="px-4 py-4 text-center text-gray-500">Nenhum fornecedor cadastrado</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Aba Usuários -->
+            <section id="usuarios" class="tab-content hidden bg-white rounded-b-lg shadow-md p-6">
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <h2 class="text-lg font-semibold text-dark mb-4">Cadastrar Novo Usuário</h2>
+                        <form id="formUsuario" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Nome Completo *</label>
+                                <input type="text" id="usuNome" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Login *</label>
+                                <input type="text" id="usuLogin" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Senha *</label>
+                                <input type="password" id="usuSenha" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Nível de Acesso *</label>
+                                <select id="usuNivel" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                                    <option value="Administrador">Administrador</option>
+                                    <option value="Técnico">Técnico</option>
+                                    <option value="Atendente">Atendente</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="w-full bg-primary text-white py-2 rounded">Salvar Usuário</button>
+                        </form>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-semibold text-dark mb-4">Usuários Cadastrados</h2>
+                        <div class="overflow-x-auto border rounded-lg">
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr class="text-left">
+                                        <th class="px-4 py-3">Nome</th>
+                                        <th class="px-4 py-3">Login</th>
+                                        <th class="px-4 py-3">Nível</th>
+                                        <th class="px-4 py-3 text-center">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="listaUsuarios" class="divide-y divide-gray-200">
+                                    <tr><td class="px-4 py-2">Administrador Geral</td><td class="px-4 py-2">admin</td><td class="px-4 py-2">Administrador</td><td class="px-4 py-2 text-center text-gray-400">Padrão</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Ordem de Serviço -->
+            <section id="os" class="tab-content hidden bg-white rounded-b-lg shadow-md p-6">
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <h2 class="text-lg font-semibold text-dark mb-4">Emitir Ordem de Serviço</h2>
+                        <form id="formOS" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Cliente *</label>
+                                <select id="osCliente" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                                    <option value="">Selecione um cliente</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Equipamento / Modelo *</label>
+                                <input type="text" id="osEquipamento" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" placeholder="Ex: Notebook Dell..." required>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Defeito Relatado *</label>
+                                <textarea id="osDefeito" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" rows="3" required></textarea>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Serviço Realizado / Observações</label>
+                                <textarea id="osServico" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" rows="3"></textarea>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Valor R$</label>
+                                    <input type="number" step="0.01" id="osValor" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Status *</label>
+                                    <select id="osStatus" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                                        <option value="Aguardando">Aguardando Atendimento</option>
+                                        <option value="Em Andamento">Em Andamento</option>
+                                        <option value="Concluído">Concluído</option>
+                                        <option value="Entregue">Entregue</option>
+                                        <option value="Cancelado">Cancelado</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full bg-primary text-white py-2 rounded">Salvar Ordem</button>
+                        </form>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-semibold text-dark mb-4">Histórico de Ordens</h2>
+                        <div class="overflow-x-auto border rounded-lg">
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr class="text-left">
+                                        <th class="px-4 py-3">Nº</th>
+                                        <th class="px-4 py-3">Cliente</th>
+                                        <th class="px-4 py-3">Equipamento</th>
+                                        <th class="px-4 py-3">Status</th>
+                                        <th class="px-4 py-3 text-center">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="listaOS" class="divide-y divide-gray-200">
+                                    <tr><td colspan="5" class="px-4 py-4 text-center text-gray-500">Nenhuma ordem cadastrada</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Orçamento -->
+            <section id="orcamento" class="tab-content hidden bg-white rounded-b-lg shadow-md p-6">
+                <div class="grid md:grid-cols-2 gap-8">
+                    <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+                        <h2 class="text-lg font-semibold text-dark mb-4">Novo Orçamento</h2>
+                        <form id="formOrcamento" class="space-y-4">
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Cliente *</label>
+                                <select id="orcCliente" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                                    <option value="">Selecione um cliente</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Descrição do Serviço / Produto *</label>
+                                <textarea id="orcDescricao" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" rows="3" required></textarea>
+                            </div>
+                            <div class="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Quantidade</label>
+                                    <input type="number" value="1" id="orcQtd" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-1">Valor Unitário R$ *</label>
+                                    <input type="number" step="0.01" id="orcValorUnit" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus" required>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Valor Total R$</label>
+                                <input type="number" step="0.01" id="orcValorTotal" class="w-full px-3 py-2 border border-gray-300 rounded bg-gray-100" readonly>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Validade (dias)</label>
+                                <input type="number" value="10" id="orcValidade" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-gray-700 mb-1">Status</label>
+                                <select id="orcStatus" class="w-full px-3 py-2 border border-gray-300 rounded form-input-focus">
+                                    <option value="Pendente" selected>Pendente de Aprovação</option>
+                                    <option value="Aprovado">Aprovado</option>
+                                    <option value="Reprovado">Reprovado</option>
+                                </select>
+                            </div>
+                            <button type="submit" class="w-full bg-primary text-white py-2 rounded">Salvar Orçamento</button>
+                        </form>
+                    </div>
+                    <div>
+                        <h2 class="text-lg font-semibold text-dark mb-4">Orçamentos Cadastrados</h2>
+                        <div class="overflow-x-auto border rounded-lg">
+                            <table class="w-full text-sm">
+                                <thead class="bg-gray-100">
+                                    <tr class="text-left">
+                                        <th class="px-4 py-3">Nº</th>
+                                        <th class="px-4 py-3">Cliente</th>
+                                        <th class="px-4 py-3">Valor Total</th>
+                                        <th class="px-4 py-3">Status</th>
+                                        <th class="px-4 py-3 text-center">Ações</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="listaOrcamentos" class="divide-y divide-gray-200">
+                                    <tr><td colspan="5" class="px-4 py-4 text-center text-gray-500">Nenhum orçamento cadastrado</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            <section id="garantia" class="tab-content hidden bg-white rounded-b-lg shadow-md p-6">
+    <div class="grid md:grid-cols-2 gap-8">
+
+        <div class="bg-gray-50 p-5 rounded-lg border border-gray-200">
+            <h2 class="text-lg font-semibold text-dark mb-4">Cadastrar Garantia</h2>
+
+            <form id="formGarantia" class="space-y-4">
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Cliente</label>
+                    <select id="garCliente" class="w-full px-3 py-2 border border-gray-300 rounded">
+                        <option value="">Selecione um cliente</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Equipamento</label>
+                    <input type="text" id="garEquipamento" class="w-full px-3 py-2 border border-gray-300 rounded">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Data da Entrega</label>
+                    <input type="date" id="garDataEntrega" class="w-full px-3 py-2 border border-gray-300 rounded">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">Dias de Garantia</label>
+                    <input type="number" id="garDias" value="90" class="w-full px-3 py-2 border border-gray-300 rounded">
+                </div>
+
+                <button type="submit" class="w-full bg-primary text-white py-2 rounded">
+                    Salvar Garantia
+                </button>
+
+            </form>
+        </div>
+
+        <div>
+            <h2 class="text-lg font-semibold text-dark mb-4">Garantias Cadastradas</h2>
+
+            <div class="overflow-x-auto border rounded-lg">
+                <table class="w-full text-sm">
+                    <thead class="bg-gray-100">
+                        <tr>
+                            <th class="px-4 py-3">Cliente</th>
+                            <th class="px-4 py-3">Equipamento</th>
+                            <th class="px-4 py-3">Vencimento</th>
+                            <th class="px-4 py-3">Ações</th>
+                        </tr>
+                    </thead>
+
+                    <tbody id="listaGarantias">
+                        <tr>
+                            <td colspan="4" class="text-center py-4 text-gray-500">
+                                Nenhuma garantia cadastrada
+                            </td>
+                        </tr>
+                    </tbody>
+
+                </table>
+            </div>
+        </div>
+
+    </div>
+</section>
+        </main>
+    </div>
+
+    <!-- SCRIPT CORRIGIDO E COMPLETO -->
+    <script>
+        let db;
+        let SQL;
+        const indicadorSalvo = document.getElementById('indicadorSalvo');
+
+        // Inicia Banco de Dados
+        window.onload = async () => {
+            SQL = await initSqlJs({ locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.8.0/${file}` });
+            const savedDb = localStorage.getItem('ita_banco_dados');
+            if(savedDb) {
+                const arr = new Uint8Array(JSON.parse(savedDb));
+                db = new SQL.Database(arr);
+                try {
+        db.run(`
+            CREATE TABLE IF NOT EXISTS garantias (
+                id INTEGER PRIMARY KEY,
+                cliente_nome TEXT,
+                equipamento TEXT,
+                data_entrega TEXT,
+                dias_garantia INTEGER,
+                vencimento TEXT
+            );
+        `);
+
+        salvarBancoLocal(false);
+    } catch (e) {
+        console.log(e);
+    }
+            } else {
+                db = new SQL.Database();
+                criarTabelas();
+            }
+            carregarDadosParaSistema();
+            atualizarTodasListas(); // ✅ AGORA CARREGA TUDO AO INICIAR
+
+            // ⏱️ SALVAMENTO AUTOMÁTICO DE TEMPO EM TEMPO (5 MINUTOS)
+            setInterval(() => { salvarBancoLocal(true); }, 300000);
+
+            // 💾 SALVA AO FECHAR OU SAIR DA PÁGINA
+            window.addEventListener('beforeunload', () => { salvarBancoLocal(false); });
+        };
+
+        // Cria as tabelas do banco
+        function criarTabelas() {
+    db.run(`
+        CREATE TABLE usuarios (id INTEGER PRIMARY KEY, nome TEXT, login TEXT UNIQUE, senha TEXT, nivel TEXT);
+        CREATE TABLE clientes (id INTEGER PRIMARY KEY, nome TEXT, cpf_cnpj TEXT, telefone TEXT);
+        CREATE TABLE fornecedores (id INTEGER PRIMARY KEY, nome TEXT, cnpj TEXT, telefone TEXT);
+        CREATE TABLE ordens_servico (id INTEGER PRIMARY KEY, data TEXT, cliente_id INTEGER, cliente_nome TEXT, equipamento TEXT, defeito TEXT, servico TEXT, valor TEXT, status TEXT, tecnico TEXT);
+        CREATE TABLE orcamentos (id INTEGER PRIMARY KEY, data TEXT, cliente_id INTEGER, cliente_nome TEXT, descricao TEXT, quantidade TEXT, valor_unit TEXT, valor_total TEXT, validade TEXT, status TEXT, responsavel TEXT);
+
+        CREATE TABLE garantias (
+            id INTEGER PRIMARY KEY,
+            cliente_nome TEXT,
+            equipamento TEXT,
+            data_entrega TEXT,
+            dias_garantia INTEGER,
+            vencimento TEXT
+        );
+
+        INSERT INTO usuarios VALUES (1, 'Administrador Geral', 'admin', 'admin', 'Administrador');
+    `);
+
+    salvarBancoLocal();
+}
+
+        // 💾 FUNÇÃO PRINCIPAL: SALVA TUDO NO SISTEMA
+        function salvarBancoLocal(mostrarMsg = true) {
+            const data = db.export();
+            localStorage.setItem('ita_banco_dados', JSON.stringify(Array.from(data)));
+            
+            if(mostrarMsg) {
+                indicadorSalvo.classList.remove('hidden');
+                setTimeout(() => { indicadorSalvo.classList.add('hidden'); }, 2000);
+            }
+        }
+
+        // Função auxiliar: pegar todos dados de uma tabela
+        function getDados(tabela) {
+            const res = db.exec(`SELECT * FROM ${tabela}`);
+            if(res.length === 0) return [];
+            return res[0].values.map(linha => {
+                let obj = {};
+                res[0].columns.forEach((col, i) => obj[col] = linha[i]);
+                return obj;
+            });
+        }
+
+        // Função auxiliar: inserir dados → SALVA AUTOMATICAMENTE
+        function inserirDados(tabela, campos, valores) {
+            const sql = `INSERT INTO ${tabela} (${campos.join(',')}) VALUES (${valores.map(v => '?').join(',')})`;
+            db.run(sql, valores);
+            salvarBancoLocal();
+        }
+
+        // Função auxiliar: deletar → SALVA AUTOMATICAMENTE
+        function deletarDados(tabela, id) {
+            db.run(`DELETE FROM ${tabela} WHERE id = ?`, [id]);
+            salvarBancoLocal();
+        }
+
+        // ==============================================
+        // BACKUP MANUAL (APENAS PARA ARQUIVO)
+        // ==============================================
+        const btnBaixarBackup = document.getElementById('btnBaixarBackup');
+        const inputCarregarBackup = document.getElementById('arquivoBackupLocal');
+
+        btnBaixarBackup.addEventListener('click', () => {
+            if(usuarioLogado.nivel !== 'Administrador') { alert('❌ Apenas Administrador!'); return; }
+            const data = db.export();
+            const blob = new Blob([data], {type: 'application/octet-stream'});
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `backup_ita_tecnologias_${new Date().toISOString().slice(0,10)}.db`;
+            a.click();
+            URL.revokeObjectURL(url);
+            alert('✅ Arquivo salvo na sua máquina! Guarde em local seguro.');
+        });
+
+        inputCarregarBackup.addEventListener('change', e => {
+            if(usuarioLogado.nivel !== 'Administrador') { alert('❌ Apenas Administrador!'); return; }
+            const arq = e.target.files[0]; if(!arq) return;
+            const leitor = new FileReader();
+            leitor.onload = evt => {
+                try {
+                    const arr = new Uint8Array(evt.target.result);
+                    db = new SQL.Database(arr);
+                    salvarBancoLocal();
+                    carregarDadosParaSistema();
+                    atualizarTodasListas();
+                    alert('✅ Backup carregado com sucesso!');
+                } catch { alert('❌ Arquivo inválido!'); }
+            };
+            leitor.readAsArrayBuffer(arq);
+        });
+
+        // ==============================================
+        // SISTEMA DE LOGIN
+        // ==============================================
+        const formLogin = document.getElementById('formLogin');
+        const telaLogin = document.getElementById('telaLogin');
+        const conteudoSistema = document.getElementById('conteudoSistema');
+        const erroLogin = document.getElementById('erroLogin');
+        const sucessoLogin = document.getElementById('sucessoLogin');
+        const btnSair = document.getElementById('btnSair');
+        const infoUsuarioLogado = document.getElementById('infoUsuarioLogado');
+        const abaUsuarios = document.getElementById('abaUsuarios');
+        let usuarioLogado = {};
+
+        formLogin.addEventListener('submit', e => {
+            e.preventDefault();
+            const user = document.getElementById('loginUsuario').value.trim();
+            const pass = document.getElementById('loginSenha').value.trim();
+            const todosUsuarios = getDados('usuarios');
+            const encontrado = todosUsuarios.find(u => u.login === user && u.senha === pass);
+            if(encontrado) { usuarioLogado = encontrado; logarUsuario(); }
+            else { sucessoLogin.classList.add('hidden'); erroLogin.classList.remove('hidden'); }
+        });
+
+        function logarUsuario() {
+            erroLogin.classList.add('hidden');
+            sucessoLogin.classList.remove('hidden');
+            infoUsuarioLogado.textContent = `Logado: ${usuarioLogado.nome} (${usuarioLogado.nivel})`;
+            abaUsuarios.classList.toggle('hidden', usuarioLogado.nivel !== 'Administrador');
+            carregarClientesNosSelects();
+            atualizarTodasListas(); // ✅ CARREGA TUDO AO ENTRAR
+            setTimeout(() => { telaLogin.style.display = 'none'; conteudoSistema.style.display = 'block'; }, 500);
+        }
+
+        btnSair.addEventListener('click', () => {
+            telaLogin.style.display = 'flex'; conteudoSistema.style.display = 'none'; formLogin.reset(); usuarioLogado = {};
+        });
+
+        // ==============================================
+        // NAVEGAÇÃO DAS ABAS (CORRIGIDO)
+        // ==============================================
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                document.querySelectorAll('.tab-btn').forEach(b => {
+                    b.classList.remove('tab-active');
+                    b.classList.add('text-gray-600');
+                });
+                btn.classList.add('tab-active');
+                btn.classList.remove('text-gray-600');
+                
+                document.querySelectorAll('.tab-content').forEach(s => s.classList.add('hidden'));
+                const abaAtiva = document.getElementById(btn.dataset.tab);
+                abaAtiva.classList.remove('hidden');
+
+                // ✅ SEMPRE ATUALIZA A LISTA AO CLICAR NA ABA
+                if(btn.dataset.tab === 'clientes') atualizarClientes();
+                if(btn.dataset.tab === 'fornecedores') atualizarFornecedores();
+                if(btn.dataset.tab === 'usuarios') atualizarListaUsuarios();
+                if(btn.dataset.tab === 'os') atualizarListaOS();
+                if(btn.dataset.tab === 'orcamento') atualizarListaOrcamentos();
+                if(btn.dataset.tab === 'garantia') atualizarGarantias();
+            });
+        });
+
+        // ==============================================
+        // FUNÇÕES AUXILIARES
+        // ==============================================
+        function carregarDadosParaSistema() { }
+        function formatarData() { const d=new Date();return `${d.getDate().toString().padStart(2,'0')}/${(d.getMonth()+1).toString().padStart(2,'0')}/${d.getFullYear()}`; }
+        
+        function atualizarTodasListas() { 
+            atualizarListaUsuarios(); 
+            atualizarClientes(); 
+            atualizarFornecedores(); 
+            atualizarListaOS(); 
+            atualizarListaOrcamentos(); 
+            carregarClientesNosSelects();
+            atualizarGarantias(); 
+        }
+
+        function carregarClientesNosSelects() {
+            const clientes = getDados('clientes');
+            const selects = [
+    document.getElementById('osCliente'),
+    document.getElementById('orcCliente'),
+    document.getElementById('garCliente')
+];
+            selects.forEach(sel => { 
+                if(!sel) return; 
+                sel.innerHTML = '<option value="">Selecione um cliente</option>'; 
+                clientes.forEach(c => {
+                    const opt=document.createElement('option');
+                    opt.value=c.id;
+                    opt.textContent=c.nome;
+                    sel.appendChild(opt);
+                });
+            });
+        }
+
+        // ==============================================
+        // USUÁRIOS
+        // ==============================================
+        const formUsuario = document.getElementById('formUsuario');
+        const listaUsuariosEl = document.getElementById('listaUsuarios');
+        formUsuario.addEventListener('submit', e => {
+            e.preventDefault();
+            const nome=document.getElementById('usuNome').value, login=document.getElementById('usuLogin').value, senha=document.getElementById('usuSenha').value, nivel=document.getElementById('usuNivel').value;
+            const existe = getDados('usuarios').some(u=>u.login===login);
+            if(existe) {alert('Login já existe!');return;}
+            inserirDados('usuarios', ['nome','login','senha','nivel'], [nome,login,senha,nivel]);
+            formUsuario.reset(); atualizarListaUsuarios();
+        });
+        function atualizarListaUsuarios() {
+            const dados = getDados('usuarios');
+            listaUsuariosEl.innerHTML = '';
+            dados.forEach(item => {
+                const linha=document.createElement('tr');linha.className='hover:bg-gray-50';
+                linha.innerHTML=`<td class="px-4 py-2">${item.nome}</td><td class="px-4 py-2">${item.login}</td><td class="px-4 py-2">${item.nivel}</td><td class="px-4 py-2 text-center">${item.login==='admin'?'<span class="text-gray-400">Padrão</span>':'<button onclick="excluirUsuario(${item.id})" class="text-red-500">Excluir</button>'}</td>`;
+                listaUsuariosEl.appendChild(linha);
+            });
+        }
+        window.excluirUsuario = id => { if(confirm('Excluir?')) {deletarDados('usuarios',id);atualizarListaUsuarios();} };
+
+        // ==============================================
+        // CLIENTES (CORRIGIDO AQUI!)
+        // ==============================================
+        const formCliente = document.getElementById('formCliente');
+        const listaClientes = document.getElementById('listaClientes');
+        formCliente.addEventListener('submit', e => {
+            e.preventDefault();
+            const nome=document.getElementById('cliNome').value,cpf=document.getElementById('cliCpfCnpj').value,tel=document.getElementById('cliTelefone').value;
+            inserirDados('clientes', ['nome','cpf_cnpj','telefone'], [nome,cpf,tel]);
+            formCliente.reset(); 
+            atualizarClientes(); 
+            carregarClientesNosSelects();
+            alert('✅ Cliente cadastrado!');
+        });
+
+        // ✅ AGORA ESSA FUNÇÃO SEMPRE CARREGA OS DADOS DO BANCO
+        function atualizarClientes() {
+            const dados=getDados('clientes'); 
+            listaClientes.innerHTML='';
+            if(dados.length===0){
+                listaClientes.innerHTML='<tr><td colspan="3" class="px-4 py-4 text-center text-gray-500">Nenhum cliente cadastrado</td></tr>';
+                return;
+            }
+            dados.forEach(item=>{
+                const l=document.createElement('tr');
+                l.className='hover:bg-gray-50';
+                l.innerHTML=`<td class="px-4 py-2">${item.nome}</td><td class="px-4 py-2">${item.cpf_cnpj}</td><td class="px-4 py-2 text-center"><button onclick="remover('clientes',${item.id})" class="text-red-500">Excluir</button></td>`;
+                listaClientes.appendChild(l);
+            });
+        }
+
+        // ==============================================
+        // FORNECEDORES
+        // ==============================================
+        const formFornecedor = document.getElementById('formFornecedor');
+        const listaFornecedores = document.getElementById('listaFornecedores');
+        formFornecedor.addEventListener('submit', e => {
+            e.preventDefault();
+            const nome=document.getElementById('fornNome').value,cnpj=document.getElementById('fornCnpj').value,tel=document.getElementById('fornTelefone').value;
+            inserirDados('fornecedores', ['nome','cnpj','telefone'], [nome,cnpj,tel]);
+            formFornecedor.reset(); atualizarFornecedores();
+        });
+        function atualizarFornecedores() {
+            const dados=getDados('fornecedores');listaFornecedores.innerHTML='';
+            if(dados.length===0){listaFornecedores.innerHTML='<tr><td colspan="4" class="px-4 py-4 text-center text-gray-500">Nenhum fornecedor cadastrado</td></tr>';return;}
+            dados.forEach(item=>{const l=document.createElement('tr');l.className='hover:bg-gray-50';l.innerHTML=`<td class="px-4 py-2">${item.nome}</td><td class="px-4 py-2">${item.cnpj}</td><td class="px-4 py-2">${item.telefone || '-'}</td><td class="px-4 py-2 text-center"><button onclick="remover('fornecedores',${item.id})" class="text-red-500">Excluir</button></td>`;listaFornecedores.appendChild(l);});
+        }
+
+        // ==============================================
+        // ORDEM DE SERVIÇO
+        // ==============================================
+        const formOS = document.getElementById('formOS');
+        const listaOS = document.getElementById('listaOS');
+        formOS.addEventListener('submit',e=>{
+            e.preventDefault();
+            const data=formatarData(),cliId=document.getElementById('osCliente').value,cliNome=document.getElementById('osCliente').selectedOptions[0].text,eq=document.getElementById('osEquipamento').value,def=document.getElementById('osDefeito').value,serv=document.getElementById('osServico').value,val=document.getElementById('osValor').value||'0,00',stat=document.getElementById('osStatus').value,tec=usuarioLogado.nome;
+            inserirDados('ordens_servico', ['data','cliente_id','cliente_nome','equipamento','defeito','servico','valor','status','tecnico'], [data,cliId,cliNome,eq,def,serv,val,stat,tec]);
+            formOS.reset(); atualizarListaOS(); alert('✅ Ordem salva!');
+        });
+        function atualizarListaOS() {
+            const dados=getDados('ordens_servico');listaOS.innerHTML='';
+            if(dados.length===0){listaOS.innerHTML='<tr><td colspan="5" class="px-4 py-4 text-center text-gray-500">Nenhuma ordem cadastrada</td></tr>';return;}
+            dados.sort((a,b)=>b.id-a.id);
+            dados.forEach(item=>{let cor='text-gray-700';if(item.status==='Concluído')cor='text-green-600 font-medium';if(item.status==='Em Andamento')cor='text-blue-600 font-medium';if(item.status==='Cancelado')cor='text-red-600 font-medium';const l=document.createElement('tr');l.className='hover:bg-gray-50';l.innerHTML=`<td class="px-4 py-2">#${String(item.id).slice(-6)}</td><td class="px-4 py-2">${item.cliente_nome}</td><td class="px-4 py-2 max-w-[120px] truncate">${item.equipamento}</td><td class="px-4 py-2 ${cor}">${item.status}</td><td class="px-4 py-2 text-center"><button onclick="imprimirOS(${item.id})" class="text-primary mr-2">Imprimir</button><button onclick="remover('ordens_servico',${item.id})" class="text-red-500">Excluir</button></td>`;listaOS.appendChild(l);});
+        }
+        window.imprimirOS=id=>alert('Imprimir OS');
+
+        // ==============================================
+        // ORÇAMENTO
+        // ==============================================
+        const formOrcamento = document.getElementById('formOrcamento');
+        const listaOrcamentos = document.getElementById('listaOrcamentos');
+        const orcQtd = document.getElementById('orcQtd');
+        const orcValorUnit = document.getElementById('orcValorUnit');
+        const orcValorTotal = document.getElementById('orcValorTotal');
+        [orcQtd,orcValorUnit].forEach(el=>el.addEventListener('input',()=>{orcValorTotal.value=((parseFloat(orcQtd.value)||0)*(parseFloat(orcValorUnit.value)||0)).toFixed(2);}));
+        formOrcamento.addEventListener('submit',e=>{
+            e.preventDefault();
+            const data=formatarData(),cliId=document.getElementById('orcCliente').value,cliNome=document.getElementById('orcCliente').selectedOptions[0].text,desc=document.getElementById('orcDescricao').value,qtd=orcQtd.value,valUnit=orcValorUnit.value,valTot=orcValorTotal.value,valida=document.getElementById('orcValidade').value,stat=document.getElementById('orcStatus').value,resp=usuarioLogado.nome;
+            inserirDados('orcamentos', ['data','cliente_id','cliente_nome','descricao','quantidade','valor_unit','valor_total','validade','status','responsavel'], [data,cliId,cliNome,desc,qtd,valUnit,valTot,valida,stat,resp]);
+            formOrcamento.reset(); atualizarListaOrcamentos(); alert('✅ Orçamento salvo!');
+        });
+        function atualizarListaOrcamentos() {
+            const dados=getDados('orcamentos');listaOrcamentos.innerHTML='';
+            if(dados.length===0){listaOrcamentos.innerHTML='<tr><td colspan="5" class="px-4 py-4 text-center text-gray-500">Nenhum orçamento cadastrado</td></tr>';return;}
+            dados.sort((a,b)=>b.id-a.id);
+            dados.forEach(item=>{let cor='text-yellow-600 font-medium';if(item.status==='Aprovado')cor='text-green-600 font-medium';if(item.status==='Reprovado')cor='text-red-600 font-medium';const l=document.createElement('tr');l.className='hover:bg-gray-50';l.innerHTML=`<td class="px-4 py-2">#${String(item.id).slice(-6)}</td><td class="px-4 py-2">${item.cliente_nome}</td><td class="px-4 py-2">R$ ${parseFloat(item.valor_total).toFixed(2)}</td><td class="px-4 py-2 ${cor}">${item.status}</td><td class="px-4 py-2 text-center"><button onclick="imprimirOrcamento(${item.id})" class="text-primary mr-2">Imprimir</button><button onclick="remover('orcamentos',${item.id})" class="text-red-500">Excluir</button></td>`;listaOrcamentos.appendChild(l);});
+        }
+        window.imprimirOrcamento=id=>alert('Imprimir Orçamento');
+
+        // REMOÇÃO
+        window.remover=(tabela,id)=>{if(confirm('Excluir?')){deletarDados(tabela,id);atualizarTodasListas();}};
+    
+        const formGarantia = document.getElementById('formGarantia');
+const listaGarantias = document.getElementById('listaGarantias');
+
+if(formGarantia){
+    formGarantia.addEventListener('submit', e => {
+        e.preventDefault();
+
+        const cliente =
+            document.getElementById('garCliente').selectedOptions[0].text;
+
+        const equipamento =
+            document.getElementById('garEquipamento').value;
+
+        const dataEntrega =
+            document.getElementById('garDataEntrega').value;
+
+        const dias =
+            parseInt(document.getElementById('garDias').value);
+
+        const vencimento = new Date(dataEntrega);
+        vencimento.setDate(vencimento.getDate() + dias);
+
+        const dataFim =
+            vencimento.toLocaleDateString('pt-BR');
+
+        inserirDados(
+            'garantias',
+            [
+                'cliente_nome',
+                'equipamento',
+                'data_entrega',
+                'dias_garantia',
+                'vencimento'
+            ],
+            [
+                cliente,
+                equipamento,
+                dataEntrega,
+                dias,
+                dataFim
+            ]
+        );
+
+        formGarantia.reset();
+        atualizarGarantias();
+
+        alert('✅ Garantia cadastrada!');
+    });
+}
+
+function atualizarGarantias() {
+    if (!listaGarantias) return;
+
+    let dados = [];
+
+    try {
+        dados = getDados('garantias');
+    } catch (e) {
+        return;
+    }
+
+    listaGarantias.innerHTML = '';
+
+    if(dados.length === 0){
+        listaGarantias.innerHTML =
+            '<tr><td colspan="4" class="text-center py-4 text-gray-500">Nenhuma garantia cadastrada</td></tr>';
+        return;
+    }
+
+    dados.forEach(item => {
+        const tr = document.createElement('tr');
+
+        tr.innerHTML = `
+            <td class="px-4 py-2">${item.cliente_nome}</td>
+            <td class="px-4 py-2">${item.equipamento}</td>
+            <td class="px-4 py-2">${item.vencimento}</td>
+            <td class="px-4 py-2">
+                <button onclick="remover('garantias',${item.id})" class="text-red-500">
+                    Excluir
+                </button>
+            </td>
+        `;
+
+        listaGarantias.appendChild(tr);
+    });
+}
+    </script>
+</body>
+</html>
